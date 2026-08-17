@@ -162,6 +162,46 @@ pub enum ManifestInstruction {
     #[account(12, writable, optional, name = "global", desc = "Global account")]
     #[account(13, writable, optional, name = "global_vault", desc = "Global vault")]
     SwapV2 = 13,
+
+    /// Create the canonical PDA market used for Ephemeral Rollup sessions.
+    /// Accounts are identical to CreateMarket, but the market starts as an
+    /// empty System Program account and is created by Manifest.
+    #[account(0, writable, signer, name = "payer", desc = "Payer")]
+    #[account(1, writable, name = "market", desc = "PDA holding all market state")]
+    #[account(2, name = "system_program", desc = "System program")]
+    #[account(3, name = "base_mint", desc = "Base mint")]
+    #[account(4, name = "quote_mint", desc = "Quote mint")]
+    #[account(5, writable, name = "base_vault", desc = "Base vault PDA")]
+    #[account(6, writable, name = "quote_vault", desc = "Quote vault PDA")]
+    #[account(7, name = "token_program", desc = "Token program")]
+    #[account(8, name = "token_program_22", desc = "Token program 22")]
+    CreateMarketPda = 14,
+
+    /// Delegate a canonical market PDA to one explicitly selected validator.
+    #[account(0, writable, signer, name = "payer", desc = "Session authority and payer")]
+    #[account(1, writable, name = "market", desc = "Canonical market PDA")]
+    #[account(2, name = "owner_program", desc = "Manifest program")]
+    #[account(3, writable, name = "buffer", desc = "Delegation buffer PDA")]
+    #[account(4, writable, name = "delegation_record", desc = "Delegation record PDA")]
+    #[account(5, writable, name = "delegation_metadata", desc = "Delegation metadata PDA")]
+    #[account(6, name = "delegation_program", desc = "MagicBlock delegation program")]
+    #[account(7, name = "system_program", desc = "System program")]
+    #[account(8, name = "validator", desc = "Selected MagicBlock validator identity")]
+    DelegateMarket = 15,
+
+    /// Commit the current ER state while keeping the market delegated.
+    #[account(0, writable, signer, name = "payer", desc = "Session authority")]
+    #[account(1, writable, name = "market", desc = "Canonical market PDA")]
+    #[account(2, writable, name = "magic_context", desc = "MagicBlock context")]
+    #[account(3, name = "magic_program", desc = "MagicBlock program")]
+    CommitMarket = 16,
+
+    /// Commit the current ER state and schedule ownership restoration on L1.
+    #[account(0, writable, signer, name = "payer", desc = "Session authority")]
+    #[account(1, writable, name = "market", desc = "Canonical market PDA")]
+    #[account(2, writable, name = "magic_context", desc = "MagicBlock context")]
+    #[account(3, name = "magic_program", desc = "MagicBlock program")]
+    CommitAndUndelegateMarket = 17,
 }
 
 impl ManifestInstruction {
@@ -172,7 +212,7 @@ impl ManifestInstruction {
 
 #[test]
 fn test_instruction_serialization() {
-    let num_instructions: u8 = 13;
+    let num_instructions: u8 = 17;
     for i in 0..=255 {
         let instruction: ManifestInstruction = match ManifestInstruction::try_from(i) {
             Ok(j) => {

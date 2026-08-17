@@ -1,6 +1,9 @@
 use std::cell::RefMut;
 
-use manifest::program::create_market_instructions;
+use manifest::{
+    program::{create_market_instructions, create_market_pda_instruction},
+    validation::get_market_address,
+};
 use solana_instruction::Instruction;
 use solana_keypair::Keypair;
 use solana_program::pubkey::Pubkey;
@@ -14,6 +17,63 @@ use crate::TestFixture;
 async fn create_market() -> anyhow::Result<()> {
     let _test_fixture: TestFixture = TestFixture::new().await;
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn create_pda_market() -> anyhow::Result<()> {
+    let test_fixture = TestFixture::new().await;
+    let context = test_fixture.context.borrow_mut();
+    let payer = context.payer.pubkey();
+    let (market, instruction) = create_market_pda_instruction(
+        &test_fixture.sol_mint_fixture.key,
+        &test_fixture.usdc_mint_fixture.key,
+        &payer,
+        i64::MAX,
+    )?;
+    assert_eq!(
+        market,
+        get_market_address(
+            &test_fixture.sol_mint_fixture.key,
+            &test_fixture.usdc_mint_fixture.key,
+        )
+        .0
+    );
+
+    let transaction = Transaction::new_signed_with_payer(
+        &[instruction.clone()],
+        Some(&payer),
+        &[&context.payer],
+        context.last_blockhash,
+    );
+    context
+        .banks_client
+        .process_transaction(transaction)
+        .await?;
+
+    let market_account = context.banks_client.get_account(market).await?;
+    assert!(market_account.is_some());
+    assert_eq!(market_account.unwrap().owner, manifest::id());
+
+    // Change the maturity so this has a distinct transaction signature even
+    // though ProgramTest still reports the same recent blockhash.
+    let (_, duplicate_instruction) = create_market_pda_instruction(
+        &test_fixture.sol_mint_fixture.key,
+        &test_fixture.usdc_mint_fixture.key,
+        &payer,
+        i64::MAX - 1,
+    )?;
+    let duplicate = Transaction::new_signed_with_payer(
+        &[duplicate_instruction],
+        Some(&payer),
+        &[&context.payer],
+        context.last_blockhash,
+    );
+    assert!(context
+        .banks_client
+        .process_transaction(duplicate)
+        .await
+        .is_err());
     Ok(())
 }
 

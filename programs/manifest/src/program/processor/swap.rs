@@ -22,6 +22,9 @@ use solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, pubke
 
 use super::shared::get_mut_dynamic_account;
 
+#[cfg(feature = "ephemeral")]
+use super::ephemeral_market::require_ephemeral_session_inactive;
+
 #[cfg(feature = "certora")]
 use {
     crate::certora::summaries::place_order::place_fully_match_order_with_same_base_and_quote,
@@ -120,6 +123,9 @@ pub(crate) fn process_swap_core(
         quote_mint,
         global_trade_accounts_opts,
     } = swap_context;
+
+    #[cfg(feature = "ephemeral")]
+    require_ephemeral_session_inactive(&market)?;
 
     let (existing_seat_index, trader_index, initial_base_atoms, initial_quote_atoms) = {
         let market_data: &mut RefMut<&mut [u8]> = &mut market.try_borrow_mut_data()?;

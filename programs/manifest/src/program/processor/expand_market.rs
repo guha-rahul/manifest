@@ -9,6 +9,9 @@ use std::cell::Ref;
 
 use super::expand_market;
 
+#[cfg(feature = "ephemeral")]
+use super::ephemeral_market::require_ephemeral_session_inactive;
+
 pub(crate) fn process_expand_market(
     _program_id: &Pubkey,
     accounts: &[AccountInfo],
@@ -16,6 +19,9 @@ pub(crate) fn process_expand_market(
 ) -> ProgramResult {
     let expand_market_context: ExpandMarketContext = ExpandMarketContext::load(accounts)?;
     let ExpandMarketContext { market, payer, .. } = expand_market_context;
+
+    #[cfg(feature = "ephemeral")]
+    require_ephemeral_session_inactive(&market)?;
 
     match data.first_chunk::<4>() {
         Some(data) => {

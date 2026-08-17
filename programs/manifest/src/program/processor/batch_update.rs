@@ -22,6 +22,9 @@ use solana_program::{
 
 use super::{expand_market_if_needed, shared::get_mut_dynamic_account};
 
+#[cfg(feature = "ephemeral")]
+use super::ephemeral_market::{is_canonical_ephemeral_market, require_ephemeral_trading_open};
+
 use crate::validation::loaders::GlobalTradeAccounts;
 #[cfg(feature = "certora")]
 use {
@@ -224,6 +227,18 @@ pub(crate) fn process_batch_update_core(
         ..
     } = batch_update_context;
 
+    #[cfg(feature = "ephemeral")]
+    let is_ephemeral_market = is_canonical_ephemeral_market(&market)?;
+    #[cfg(feature = "ephemeral")]
+    if is_ephemeral_market {
+        require_ephemeral_trading_open(&market)?;
+        require!(
+            global_trade_accounts_opts.iter().all(Option::is_none),
+            crate::program::ManifestError::EphemeralGlobalOrdersDisabled,
+            "Global orders are unavailable on an ephemeral market",
+        )?;
+    }
+
     let BatchUpdateParams {
         trader_index_hint,
         cancels,
@@ -363,6 +378,14 @@ pub(crate) fn process_batch_update_core(
             })?;
             result.push((order_sequence_number, order_index));
         }
+        // Account reallocations are impossible on the ephemeral rollup. PDA
+        // markets must be preallocated before delegation and fail cleanly when
+        // that fixed capacity is exhausted.
+        #[cfg(feature = "ephemeral")]
+        if !is_ephemeral_market {
+            expand_market_if_needed(&payer, &market)?;
+        }
+        #[cfg(not(feature = "ephemeral"))]
         expand_market_if_needed(&payer, &market)?;
     }
 

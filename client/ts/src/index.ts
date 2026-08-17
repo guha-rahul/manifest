@@ -3,6 +3,7 @@ export * from './market';
 export * from './global';
 export * from './types';
 export * from './utils';
+export * from './ephemeral';
 
 // Do not export all of manifest because names collide with wrapper. Force users
 // to use the client.

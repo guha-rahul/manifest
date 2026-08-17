@@ -1,7 +1,10 @@
 pub mod batch_update;
 pub mod claim_seat;
 pub mod create_market;
+pub mod create_market_pda;
 pub mod deposit;
+#[cfg(feature = "ephemeral")]
+pub mod ephemeral_market;
 pub mod expand_market;
 pub mod global_add_trader;
 pub mod global_clean;

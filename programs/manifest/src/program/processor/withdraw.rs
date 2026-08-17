@@ -1,5 +1,7 @@
 use std::cell::RefMut;
 
+#[cfg(feature = "ephemeral")]
+use super::ephemeral_market::require_ephemeral_session_inactive;
 use super::get_trader_index_with_hint;
 use crate::{
     logs::{emit_stack, WithdrawLog},
@@ -64,6 +66,9 @@ pub(crate) fn process_withdraw_core(
         token_program,
         mint,
     } = withdraw_context;
+
+    #[cfg(feature = "ephemeral")]
+    require_ephemeral_session_inactive(&market)?;
 
     let market_data: &mut RefMut<&mut [u8]> = &mut market.try_borrow_mut_data()?;
     let mut dynamic_account: MarketRefMut = get_mut_dynamic_account(market_data);

@@ -20,6 +20,7 @@ cpi = ["no-entrypoint"]
 default = []
 test = []
 test-sbf = []
+ephemeral = ["dep:ephemeral-rollups-sdk"]
 fuzz = []
 trace = ["hypertree/trace"]
 no-clock = []
@@ -51,6 +52,12 @@ hook_macro = { workspace = true, optional = true}
 arrayref = { workspace = true}
 solana-invoke = { workspace = true }
 cvlr = { version = "0.4", optional = true } 
+# 0.13 is the newest SDK line whose native Solana API resolves against
+# Manifest's formally-verified Solana 2.2 toolchain. 0.14+ moves its
+# compatibility surface to solana-pubkey 2.4, which cannot coexist with the
+# exact 2.2.1 pins used by solana-program-test in this workspace. It already
+# includes MagicIntentBundleBuilder, so no deprecated commit helper is needed.
+ephemeral-rollups-sdk = { version = "0.13.0", optional = true }
 
 [dev-dependencies]
 anyhow = { workspace = true }

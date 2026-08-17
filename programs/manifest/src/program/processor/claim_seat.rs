@@ -9,6 +9,9 @@ use solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, pubke
 
 use super::shared::{expand_market_if_needed, get_mut_dynamic_account};
 
+#[cfg(feature = "ephemeral")]
+use super::ephemeral_market::require_ephemeral_session_inactive;
+
 #[cfg(feature = "certora")]
 use early_panic::early_panic;
 
@@ -20,6 +23,9 @@ pub(crate) fn process_claim_seat(
 ) -> ProgramResult {
     let claim_seat_context: ClaimSeatContext = ClaimSeatContext::load(accounts)?;
     let ClaimSeatContext { market, payer, .. } = claim_seat_context;
+
+    #[cfg(feature = "ephemeral")]
+    require_ephemeral_session_inactive(&market)?;
 
     process_claim_seat_internal(&market, &payer)?;
 

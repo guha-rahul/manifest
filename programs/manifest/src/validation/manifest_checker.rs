@@ -137,3 +137,26 @@ macro_rules! global_seeds_with_bump {
 pub fn get_global_address(mint: &Pubkey) -> (Pubkey, u8) {
     Pubkey::find_program_address(global_seeds!(mint), &crate::ID)
 }
+
+macro_rules! market_seeds {
+    ($base_mint:expr, $quote_mint:expr) => {
+        &[b"market", $base_mint.as_ref(), $quote_mint.as_ref()]
+    };
+}
+
+/// Canonical address of an Ephemeral Rollup-compatible market.
+///
+/// Ordinary Manifest markets intentionally use arbitrary keypairs so multiple
+/// books may exist for one mint pair. Erodoro markets opt into this PDA form so
+/// the Manifest program can sign the MagicBlock delegation handoff.
+pub fn get_market_address(base_mint: &Pubkey, quote_mint: &Pubkey) -> (Pubkey, u8) {
+    Pubkey::find_program_address(market_seeds!(base_mint, quote_mint), &crate::ID)
+}
+
+pub fn get_market_seeds_with_bump<'a>(
+    base_mint: &'a Pubkey,
+    quote_mint: &'a Pubkey,
+    bump: &'a [u8; 1],
+) -> [&'a [u8]; 4] {
+    [b"market", base_mint.as_ref(), quote_mint.as_ref(), bump]
+}

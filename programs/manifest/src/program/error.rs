@@ -48,6 +48,18 @@ pub enum ManifestError {
     InvalidEvict = 20,
     #[error("Tried to clean order that was not eligible to be cleaned")]
     InvalidClean = 21,
+    #[error("Account is not the canonical Ephemeral Rollup market PDA")]
+    InvalidEphemeralMarket = 22,
+    #[error("Signer is not authorized to manage this Ephemeral Rollup session")]
+    UnauthorizedEphemeralSession = 23,
+    #[error("Ephemeral Rollup market has reached maturity")]
+    EphemeralMarketMatured = 24,
+    #[error("Invalid Ephemeral Rollup commit frequency")]
+    InvalidCommitFrequency = 25,
+    #[error("Global orders are disabled for Ephemeral Rollup markets")]
+    EphemeralGlobalOrdersDisabled = 26,
+    #[error("Ephemeral Rollup session is not in the required state")]
+    InvalidEphemeralSessionState = 27,
 }
 
 impl From<ManifestError> for ProgramError {

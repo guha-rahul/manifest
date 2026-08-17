@@ -201,11 +201,17 @@ pub struct MarketFixed {
     #[cfg(feature = "certora")]
     _padding3: [u64; 4],
 
-    // Unused padding. Saved in case a later version wants to be backwards
-    // compatible. Also, it is nice to have the fixed size be a round number,
-    // 256 bytes.
+    // Erodoro's canonical PDA markets use the previously-reserved bytes for
+    // session authorization and maturity. The byte layout remains 256 bytes,
+    // so existing Manifest market decoding and Hypertree offsets are intact.
     #[cfg(not(feature = "certora"))]
-    _padding3: [u64; 8],
+    ephemeral_session_authority: Pubkey,
+    #[cfg(not(feature = "certora"))]
+    ephemeral_maturity_timestamp: i64,
+    #[cfg(not(feature = "certora"))]
+    ephemeral_session_active: u64,
+    #[cfg(not(feature = "certora"))]
+    _padding3: [u64; 2],
 }
 const_assert_eq!(
     size_of::<MarketFixed>(),
@@ -230,7 +236,10 @@ const_assert_eq!(
     4 +   // claimed_seats_best_index
     4 +   // free_list_head_index
     8 +   // padding2
-    64 // padding4
+    32 +  // ephemeral_session_authority
+    8 +   // ephemeral_maturity_timestamp
+    8 +   // ephemeral_session_active
+    16 // padding3
 );
 const_assert_eq!(size_of::<MarketFixed>(), MARKET_FIXED_SIZE);
 const_assert_eq!(size_of::<MarketFixed>() % 8, 0);
@@ -271,7 +280,13 @@ impl MarketFixed {
             _padding2: [0; 1],
             quote_volume: QuoteAtoms::ZERO,
             #[cfg(not(feature = "certora"))]
-            _padding3: [0; 8],
+            ephemeral_session_authority: Pubkey::default(),
+            #[cfg(not(feature = "certora"))]
+            ephemeral_maturity_timestamp: i64::MAX,
+            #[cfg(not(feature = "certora"))]
+            ephemeral_session_active: 0,
+            #[cfg(not(feature = "certora"))]
+            _padding3: [0; 2],
             #[cfg(feature = "certora")]
             withdrawable_base_atoms: BaseAtoms::new(0),
             #[cfg(feature = "certora")]
@@ -346,6 +361,32 @@ impl MarketFixed {
     }
     pub fn get_quote_volume(&self) -> QuoteAtoms {
         self.quote_volume
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn configure_ephemeral_session(&mut self, authority: Pubkey, maturity_timestamp: i64) {
+        self.ephemeral_session_authority = authority;
+        self.ephemeral_maturity_timestamp = maturity_timestamp;
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn get_ephemeral_session_authority(&self) -> &Pubkey {
+        &self.ephemeral_session_authority
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn get_ephemeral_maturity_timestamp(&self) -> i64 {
+        self.ephemeral_maturity_timestamp
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn set_ephemeral_session_active(&mut self, active: bool) {
+        self.ephemeral_session_active = u64::from(active);
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn is_ephemeral_session_active(&self) -> bool {
+        self.ephemeral_session_active == 1
     }
 
     // Used only in this file to construct iterator
@@ -2087,4 +2128,38 @@ pub fn create_empty_market(
     };
     let market_fixed: MarketFixed = MarketFixed::new_empty(&base_mint, &quote_mint, market_key);
     market_fixed
+}
+
+#[cfg(all(test, not(feature = "certora")))]
+mod ephemeral_session_tests {
+    use super::MarketFixed;
+    use solana_program::pubkey::Pubkey;
+
+    #[test]
+    fn session_metadata_round_trips_in_reserved_header_bytes() {
+        assert_eq!(
+            std::mem::offset_of!(MarketFixed, ephemeral_session_authority),
+            192
+        );
+        assert_eq!(
+            std::mem::offset_of!(MarketFixed, ephemeral_maturity_timestamp),
+            224
+        );
+        assert_eq!(
+            std::mem::offset_of!(MarketFixed, ephemeral_session_active),
+            232
+        );
+
+        let authority = Pubkey::new_unique();
+        let mut market = MarketFixed::default();
+        market.configure_ephemeral_session(authority, 1_900_000_000);
+
+        assert_eq!(market.get_ephemeral_session_authority(), &authority);
+        assert_eq!(market.get_ephemeral_maturity_timestamp(), 1_900_000_000);
+        assert!(!market.is_ephemeral_session_active());
+        market.set_ephemeral_session_active(true);
+        assert!(market.is_ephemeral_session_active());
+        market.set_ephemeral_session_active(false);
+        assert!(!market.is_ephemeral_session_active());
+    }
 }

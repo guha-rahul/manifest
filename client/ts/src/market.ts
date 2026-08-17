@@ -101,6 +101,12 @@ export interface MarketData {
   claimedSeats: ClaimedSeat[];
   /** Quote volume in atoms. */
   quoteVolumeAtoms: bigint;
+  /** Authority allowed to manage a canonical market's ephemeral session. */
+  ephemeralSessionAuthority: PublicKey;
+  /** Unix timestamp after which ephemeral trading is rejected. */
+  ephemeralMaturityTimestamp: bigint;
+  /** Whether the canonical market is currently delegated. */
+  ephemeralSessionActive: boolean;
 }
 
 /**
@@ -535,6 +541,21 @@ export class Market {
     return this.data.quoteMintDecimals;
   }
 
+  /** Session authority stored by Erodoro's canonical PDA market extension. */
+  public ephemeralSessionAuthority(): PublicKey {
+    return this.data.ephemeralSessionAuthority;
+  }
+
+  /** Unix maturity timestamp stored by the canonical PDA market extension. */
+  public ephemeralMaturityTimestamp(): bigint {
+    return this.data.ephemeralMaturityTimestamp;
+  }
+
+  /** Whether the canonical market is currently delegated to MagicBlock. */
+  public ephemeralSessionActive(): boolean {
+    return this.data.ephemeralSessionActive;
+  }
+
   /**
    * Check whether a given public key has a claimed seat on the market
    *
@@ -737,7 +758,11 @@ export class Market {
     const quoteVolumeAtoms: bigint = data.readBigUInt64LE(offset);
     offset += 8;
 
-    // _padding3: [u64; 8],
+    const ephemeralSessionAuthority = beetPublicKey.read(data, offset);
+    offset += beetPublicKey.byteSize;
+    const ephemeralMaturityTimestamp = data.readBigInt64LE(offset);
+    offset += 8;
+    const ephemeralSessionActive = data.readBigUInt64LE(offset) === 1n;
 
     const dynamicData: Buffer = data.subarray(FIXED_MANIFEST_HEADER_SIZE);
     const parseContext: RedBlackTreeParseContext =
@@ -866,6 +891,9 @@ export class Market {
       asks,
       claimedSeats,
       quoteVolumeAtoms,
+      ephemeralSessionAuthority,
+      ephemeralMaturityTimestamp,
+      ephemeralSessionActive,
     };
   }
 
