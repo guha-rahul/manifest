@@ -23,7 +23,7 @@ use solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, pubke
 use super::shared::get_mut_dynamic_account;
 
 #[cfg(feature = "ephemeral")]
-use super::ephemeral_market::require_ephemeral_session_inactive;
+use super::ephemeral_market::{require_ephemeral_session_inactive, require_standard_custody};
 
 #[cfg(feature = "certora")]
 use {
@@ -126,6 +126,8 @@ pub(crate) fn process_swap_core(
 
     #[cfg(feature = "ephemeral")]
     require_ephemeral_session_inactive(&market)?;
+    #[cfg(feature = "ephemeral")]
+    require_standard_custody(&market)?;
 
     let (existing_seat_index, trader_index, initial_base_atoms, initial_quote_atoms) = {
         let market_data: &mut RefMut<&mut [u8]> = &mut market.try_borrow_mut_data()?;

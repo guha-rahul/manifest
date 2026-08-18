@@ -5,6 +5,8 @@ pub mod create_market_pda;
 pub mod deposit;
 #[cfg(feature = "ephemeral")]
 pub mod ephemeral_market;
+#[cfg(feature = "ephemeral")]
+pub mod ephemeral_token;
 pub mod expand_market;
 pub mod global_add_trader;
 pub mod global_clean;

@@ -36,6 +36,10 @@ use program::ephemeral_market::{
     process_commit_and_undelegate_market, process_commit_market, process_delegate_market,
     process_undelegation_callback,
 };
+#[cfg(feature = "ephemeral")]
+use program::ephemeral_token::{
+    process_claim_ephemeral_balance, process_ephemeral_deposit, process_ephemeral_withdraw,
+};
 
 #[cfg(not(feature = "no-entrypoint"))]
 use solana_security_txt::security_txt;
@@ -186,6 +190,24 @@ pub fn process_instruction(
         ManifestInstruction::CommitAndUndelegateMarket => {
             #[cfg(feature = "ephemeral")]
             process_commit_and_undelegate_market(program_id, accounts, data)?;
+            #[cfg(not(feature = "ephemeral"))]
+            return Err(ProgramError::InvalidInstructionData);
+        }
+        ManifestInstruction::EphemeralDeposit => {
+            #[cfg(feature = "ephemeral")]
+            process_ephemeral_deposit(program_id, accounts, data)?;
+            #[cfg(not(feature = "ephemeral"))]
+            return Err(ProgramError::InvalidInstructionData);
+        }
+        ManifestInstruction::EphemeralWithdraw => {
+            #[cfg(feature = "ephemeral")]
+            process_ephemeral_withdraw(program_id, accounts, data)?;
+            #[cfg(not(feature = "ephemeral"))]
+            return Err(ProgramError::InvalidInstructionData);
+        }
+        ManifestInstruction::ClaimEphemeralBalance => {
+            #[cfg(feature = "ephemeral")]
+            process_claim_ephemeral_balance(program_id, accounts, data)?;
             #[cfg(not(feature = "ephemeral"))]
             return Err(ProgramError::InvalidInstructionData);
         }

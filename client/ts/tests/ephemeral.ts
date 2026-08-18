@@ -26,6 +26,7 @@ describe('ephemeral market instructions', () => {
       payer,
       baseMint,
       quoteMint,
+      validator,
       maturityTimestamp: maturity,
     });
 
@@ -68,10 +69,17 @@ describe('ephemeral market instructions', () => {
   it('builds commit intents for the ephemeral rollup', () => {
     const market = getCanonicalMarketAddress(baseMint, quoteMint);
     const commit = commitMarketInstruction(market, payer);
-    const exit = commitAndUndelegateMarketInstruction(market, payer);
+    const exit = commitAndUndelegateMarketInstruction(
+      market,
+      payer,
+      baseMint,
+      quoteMint,
+      validator,
+    );
 
     expect(commit.data[0]).to.equal(16);
     expect(exit.data[0]).to.equal(17);
+    expect(exit.keys).to.have.length(10);
     for (const instruction of [commit, exit]) {
       expect(instruction.keys[2].pubkey.equals(MAGICBLOCK_CONTEXT_ID)).to.be
         .true;

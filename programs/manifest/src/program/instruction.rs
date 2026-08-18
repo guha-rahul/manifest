@@ -201,7 +201,41 @@ pub enum ManifestInstruction {
     #[account(1, writable, name = "market", desc = "Canonical market PDA")]
     #[account(2, writable, name = "magic_context", desc = "MagicBlock context")]
     #[account(3, name = "magic_program", desc = "MagicBlock program")]
+    #[account(4, writable, name = "base_market_token", desc = "Projected market base ATA")]
+    #[account(5, name = "base_market_eata", desc = "Delegated market base eATA")]
+    #[account(6, writable, name = "quote_market_token", desc = "Projected market quote ATA")]
+    #[account(7, name = "quote_market_eata", desc = "Delegated market quote eATA")]
+    #[account(8, name = "ephemeral_spl_program", desc = "Ephemeral SPL-token program")]
+    #[account(9, writable, name = "magic_fee_vault", desc = "Selected validator fee vault")]
     CommitAndUndelegateMarket = 17,
+
+    /// Move projected SPL tokens into the market's projected ATA and credit a seat.
+    #[account(0, writable, signer, name = "payer", desc = "Trader")]
+    #[account(1, writable, name = "market", desc = "Canonical market PDA")]
+    #[account(2, writable, name = "trader_token", desc = "Trader projected ATA")]
+    #[account(3, writable, name = "market_token", desc = "Market projected ATA")]
+    #[account(4, name = "token_program", desc = "SPL Token program")]
+    EphemeralDeposit = 18,
+
+    /// Debit a seat and move projected SPL tokens back to the trader while on ER.
+    #[account(0, writable, signer, name = "payer", desc = "Trader")]
+    #[account(1, writable, name = "market", desc = "Canonical market PDA")]
+    #[account(2, writable, name = "trader_token", desc = "Trader projected ATA")]
+    #[account(3, writable, name = "market_token", desc = "Market projected ATA")]
+    #[account(4, name = "token_program", desc = "SPL Token program")]
+    EphemeralWithdraw = 19,
+
+    /// Claim a settled internal balance from the market eATA after ER exit.
+    #[account(0, writable, signer, name = "payer", desc = "Trader")]
+    #[account(1, writable, name = "market", desc = "Canonical market PDA")]
+    #[account(2, writable, name = "market_eata", desc = "Market ephemeral ATA")]
+    #[account(3, name = "global_vault", desc = "e-token global vault PDA")]
+    #[account(4, name = "mint", desc = "SPL mint")]
+    #[account(5, writable, name = "global_vault_token", desc = "Global vault token ATA")]
+    #[account(6, writable, name = "trader_token", desc = "Trader destination ATA")]
+    #[account(7, name = "ephemeral_spl_program", desc = "Ephemeral SPL-token program")]
+    #[account(8, name = "token_program", desc = "SPL Token program")]
+    ClaimEphemeralBalance = 20,
 }
 
 impl ManifestInstruction {
@@ -212,7 +246,7 @@ impl ManifestInstruction {
 
 #[test]
 fn test_instruction_serialization() {
-    let num_instructions: u8 = 17;
+    let num_instructions: u8 = 20;
     for i in 0..=255 {
         let instruction: ManifestInstruction = match ManifestInstruction::try_from(i) {
             Ok(j) => {

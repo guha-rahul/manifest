@@ -14,10 +14,13 @@ use solana_program::{
     account_info::{next_account_info, AccountInfo},
     clock::Clock,
     entrypoint::ProgramResult,
+    instruction::{AccountMeta, Instruction},
+    program::invoke_signed,
     pubkey::Pubkey,
     sysvar::Sysvar,
 };
 
+use super::ephemeral_token::EPHEMERAL_SPL_TOKEN_PROGRAM_ID;
 use crate::{
     program::ManifestError,
     require,
@@ -106,6 +109,20 @@ pub(crate) fn require_ephemeral_session_inactive(
     Ok(())
 }
 
+/// Canonical markets use projected ATAs exclusively. Mixing the legacy vault
+/// path with e-token accounting would make internal liabilities ambiguous.
+pub(crate) fn require_standard_custody(market: &ManifestAccountInfo<MarketFixed>) -> ProgramResult {
+    if !is_canonical_ephemeral_market(market)? {
+        return Ok(());
+    }
+    require!(
+        !market.get_fixed()?.is_ephemeral_custody_enabled(),
+        ManifestError::InvalidCustodyMode,
+        "Canonical market requires ephemeral SPL-token custody",
+    )?;
+    Ok(())
+}
+
 pub(crate) fn process_delegate_market(
     _program_id: &Pubkey,
     accounts: &[AccountInfo],
@@ -161,6 +178,11 @@ pub(crate) fn process_delegate_market(
             Clock::get()?.unix_timestamp < fixed.get_ephemeral_maturity_timestamp(),
             ManifestError::EphemeralMarketMatured,
             "Cannot delegate a matured market",
+        )?;
+        require!(
+            fixed.is_ephemeral_custody_enabled(),
+            ManifestError::InvalidCustodyMode,
+            "Canonical market is not configured for ephemeral custody",
         )?;
     }
 
@@ -234,6 +256,7 @@ pub(crate) fn process_commit_market(
     _data: &[u8],
 ) -> ProgramResult {
     let (payer, market, magic_context, magic_program) = load_commit_accounts(accounts)?;
+
     MagicIntentBundleBuilder::new(
         payer.as_ref().clone(),
         magic_context.clone(),
@@ -249,6 +272,104 @@ pub(crate) fn process_commit_and_undelegate_market(
     _data: &[u8],
 ) -> ProgramResult {
     let (payer, market, magic_context, magic_program) = load_commit_accounts(accounts)?;
+
+    require!(
+        !market.get_fixed()?.has_open_orders(),
+        ManifestError::EphemeralOpenOrders,
+        "Cancel all resting orders before exiting the ephemeral session",
+    )?;
+
+    let base_market_token = accounts
+        .get(4)
+        .ok_or(solana_program::program_error::ProgramError::NotEnoughAccountKeys)?;
+    let base_market_eata = accounts
+        .get(5)
+        .ok_or(solana_program::program_error::ProgramError::NotEnoughAccountKeys)?;
+    let quote_market_token = accounts
+        .get(6)
+        .ok_or(solana_program::program_error::ProgramError::NotEnoughAccountKeys)?;
+    let quote_market_eata = accounts
+        .get(7)
+        .ok_or(solana_program::program_error::ProgramError::NotEnoughAccountKeys)?;
+    let ephemeral_spl_program = accounts
+        .get(8)
+        .ok_or(solana_program::program_error::ProgramError::NotEnoughAccountKeys)?;
+    let magic_fee_vault = accounts
+        .get(9)
+        .ok_or(solana_program::program_error::ProgramError::NotEnoughAccountKeys)?;
+    require!(
+        magic_fee_vault.is_writable,
+        ManifestError::InvalidEphemeralTokenAccount,
+        "Magic fee vault must be writable",
+    )?;
+    require!(
+        ephemeral_spl_program.key == &EPHEMERAL_SPL_TOKEN_PROGRAM_ID
+            && ephemeral_spl_program.executable,
+        solana_program::program_error::ProgramError::IncorrectProgramId,
+        "Invalid ephemeral SPL-token program",
+    )?;
+
+    let (base_mint, quote_mint, bump) = {
+        let fixed = market.get_fixed()?;
+        let (expected, bump) = get_market_address(fixed.get_base_mint(), fixed.get_quote_mint());
+        require!(
+            expected == *market.key,
+            ManifestError::InvalidEphemeralMarket,
+            "Invalid canonical market"
+        )?;
+        (*fixed.get_base_mint(), *fixed.get_quote_mint(), bump)
+    };
+    let bump_seed = [bump];
+    let market_seeds: [&[u8]; 4] = [
+        b"market",
+        base_mint.as_ref(),
+        quote_mint.as_ref(),
+        &bump_seed,
+    ];
+    for (mint, projected_ata, eata) in [
+        (base_mint, base_market_token, base_market_eata),
+        (quote_mint, quote_market_token, quote_market_eata),
+    ] {
+        let expected_ata =
+            spl_associated_token_account::get_associated_token_address_with_program_id(
+                market.key,
+                &mint,
+                &spl_token::id(),
+            );
+        let (expected_eata, _) = Pubkey::find_program_address(
+            &[market.key.as_ref(), mint.as_ref()],
+            &EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+        );
+        require!(
+            projected_ata.key == &expected_ata && eata.key == &expected_eata,
+            ManifestError::InvalidEphemeralTokenAccount,
+            "Invalid market projected ATA or eATA",
+        )?;
+        invoke_signed(
+            &Instruction {
+                program_id: EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+                accounts: vec![
+                    AccountMeta::new_readonly(*market.key, true),
+                    AccountMeta::new(*projected_ata.key, false),
+                    AccountMeta::new_readonly(*eata.key, false),
+                    AccountMeta::new(*magic_context.key, false),
+                    AccountMeta::new_readonly(*magic_program.key, false),
+                    AccountMeta::new(*magic_fee_vault.key, false),
+                ],
+                data: vec![5],
+            },
+            &[
+                market.info.clone(),
+                projected_ata.clone(),
+                eata.clone(),
+                magic_context.clone(),
+                magic_program.clone(),
+                magic_fee_vault.clone(),
+                ephemeral_spl_program.clone(),
+            ],
+            &[&market_seeds],
+        )?;
+    }
 
     // This transition must be part of the state committed by MagicBlock. The
     // delegation program verifies that the PDA recreated by the callback is

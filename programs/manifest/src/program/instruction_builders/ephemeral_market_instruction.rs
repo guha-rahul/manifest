@@ -16,7 +16,10 @@ use solana_program::{
 };
 
 use crate::{
-    program::{ephemeral_market::DelegateMarketParams, ManifestInstruction},
+    program::{
+        ephemeral_market::DelegateMarketParams, ephemeral_token::EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+        ManifestInstruction,
+    },
     validation::get_market_address,
 };
 
@@ -71,7 +74,32 @@ pub fn commit_market_instruction(market: &Pubkey, payer: &Pubkey) -> Instruction
     }
 }
 
-pub fn commit_and_undelegate_market_instruction(market: &Pubkey, payer: &Pubkey) -> Instruction {
+pub fn commit_and_undelegate_market_instruction(
+    market: &Pubkey,
+    payer: &Pubkey,
+    base_mint: &Pubkey,
+    quote_mint: &Pubkey,
+    validator: &Pubkey,
+) -> Instruction {
+    let base_market_token =
+        spl_associated_token_account::get_associated_token_address(market, base_mint);
+    let quote_market_token =
+        spl_associated_token_account::get_associated_token_address(market, quote_mint);
+    let base_market_eata = Pubkey::find_program_address(
+        &[market.as_ref(), base_mint.as_ref()],
+        &EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+    )
+    .0;
+    let quote_market_eata = Pubkey::find_program_address(
+        &[market.as_ref(), quote_mint.as_ref()],
+        &EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+    )
+    .0;
+    let magic_fee_vault = Pubkey::find_program_address(
+        &[b"magic-fee-vault", validator.as_ref()],
+        &DELEGATION_PROGRAM_ID,
+    )
+    .0;
     Instruction {
         program_id: crate::ID,
         accounts: vec![
@@ -79,6 +107,12 @@ pub fn commit_and_undelegate_market_instruction(market: &Pubkey, payer: &Pubkey)
             AccountMeta::new(*market, false),
             AccountMeta::new(MAGIC_CONTEXT_ID, false),
             AccountMeta::new_readonly(MAGIC_PROGRAM_ID, false),
+            AccountMeta::new(base_market_token, false),
+            AccountMeta::new_readonly(base_market_eata, false),
+            AccountMeta::new(quote_market_token, false),
+            AccountMeta::new_readonly(quote_market_eata, false),
+            AccountMeta::new_readonly(EPHEMERAL_SPL_TOKEN_PROGRAM_ID, false),
+            AccountMeta::new(magic_fee_vault, false),
         ],
         data: ManifestInstruction::CommitAndUndelegateMarket.to_vec(),
     }

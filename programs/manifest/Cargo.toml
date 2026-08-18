@@ -58,6 +58,7 @@ cvlr = { version = "0.4", optional = true }
 # exact 2.2.1 pins used by solana-program-test in this workspace. It already
 # includes MagicIntentBundleBuilder, so no deprecated commit helper is needed.
 ephemeral-rollups-sdk = { version = "0.13.0", optional = true }
+spl-associated-token-account = { version = "7", features = ["no-entrypoint"] }
 
 [dev-dependencies]
 anyhow = { workspace = true }
@@ -72,7 +73,6 @@ solana-instruction = { workspace = true }
 solana-compute-budget-interface = { workspace = true }
 tokio = { workspace = true }
 serde_json = "1.0.86"
-spl-associated-token-account = { version = "7", features = ["no-entrypoint"] }
 
 [package.metadata.certora]
 sources = ["src/**/*.rs"]

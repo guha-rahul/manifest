@@ -211,7 +211,9 @@ pub struct MarketFixed {
     #[cfg(not(feature = "certora"))]
     ephemeral_session_active: u64,
     #[cfg(not(feature = "certora"))]
-    _padding3: [u64; 2],
+    ephemeral_custody_enabled: u64,
+    #[cfg(not(feature = "certora"))]
+    _padding3: [u64; 1],
 }
 const_assert_eq!(
     size_of::<MarketFixed>(),
@@ -286,7 +288,9 @@ impl MarketFixed {
             #[cfg(not(feature = "certora"))]
             ephemeral_session_active: 0,
             #[cfg(not(feature = "certora"))]
-            _padding3: [0; 2],
+            ephemeral_custody_enabled: 0,
+            #[cfg(not(feature = "certora"))]
+            _padding3: [0; 1],
             #[cfg(feature = "certora")]
             withdrawable_base_atoms: BaseAtoms::new(0),
             #[cfg(feature = "certora")]
@@ -387,6 +391,21 @@ impl MarketFixed {
     #[cfg(not(feature = "certora"))]
     pub fn is_ephemeral_session_active(&self) -> bool {
         self.ephemeral_session_active == 1
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn set_ephemeral_custody_enabled(&mut self, enabled: bool) {
+        self.ephemeral_custody_enabled = u64::from(enabled);
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn is_ephemeral_custody_enabled(&self) -> bool {
+        self.ephemeral_custody_enabled == 1
+    }
+
+    #[cfg(not(feature = "certora"))]
+    pub fn has_open_orders(&self) -> bool {
+        self.bids_root_index != NIL || self.asks_root_index != NIL
     }
 
     // Used only in this file to construct iterator

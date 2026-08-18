@@ -60,6 +60,12 @@ pub enum ManifestError {
     EphemeralGlobalOrdersDisabled = 26,
     #[error("Ephemeral Rollup session is not in the required state")]
     InvalidEphemeralSessionState = 27,
+    #[error("Invalid ephemeral SPL-token custody account")]
+    InvalidEphemeralTokenAccount = 28,
+    #[error("Canonical market only supports ephemeral SPL-token custody")]
+    InvalidCustodyMode = 29,
+    #[error("All resting orders must be cancelled before undelegation")]
+    EphemeralOpenOrders = 30,
 }
 
 impl From<ManifestError> for ProgramError {

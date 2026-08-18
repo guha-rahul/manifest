@@ -14,7 +14,7 @@ use solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, pubke
 use super::{get_trader_index_with_hint, shared::get_mut_dynamic_account};
 
 #[cfg(feature = "ephemeral")]
-use super::ephemeral_market::require_ephemeral_session_inactive;
+use super::ephemeral_market::{require_ephemeral_session_inactive, require_standard_custody};
 
 #[cfg(feature = "certora")]
 use crate::certora::summaries::token::spl_token_2022_transfer_with_fee;
@@ -72,6 +72,8 @@ pub(crate) fn process_deposit_core(
 
     #[cfg(feature = "ephemeral")]
     require_ephemeral_session_inactive(&market)?;
+    #[cfg(feature = "ephemeral")]
+    require_standard_custody(&market)?;
 
     let market_data: &mut RefMut<&mut [u8]> = &mut market.try_borrow_mut_data()?;
     let mut dynamic_account: MarketRefMut = get_mut_dynamic_account(market_data);

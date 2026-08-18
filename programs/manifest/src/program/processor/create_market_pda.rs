@@ -81,5 +81,6 @@ pub(crate) fn process_create_market_pda(
     let mut market_data = market.info.try_borrow_mut_data()?;
     let market_fixed = get_mut_helper::<MarketFixed>(&mut market_data, 0_u32);
     market_fixed.configure_ephemeral_session(*payer.key, params.maturity_timestamp);
+    market_fixed.set_ephemeral_custody_enabled(true);
     Ok(())
 }

@@ -1,4 +1,8 @@
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
+import {
+  getAssociatedTokenAddressSync,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from '@solana/spl-token';
 import {
   PublicKey,
   SystemProgram,
@@ -16,6 +20,9 @@ export const MAGICBLOCK_PROGRAM_ID = new PublicKey(
 export const MAGICBLOCK_CONTEXT_ID = new PublicKey(
   'MagicContext1111111111111111111111111111111',
 );
+export const EPHEMERAL_SPL_TOKEN_PROGRAM_ID = new PublicKey(
+  'SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2',
+);
 
 export const MIN_EPHEMERAL_COMMIT_FREQUENCY_MS = 100;
 export const MAX_EPHEMERAL_COMMIT_FREQUENCY_MS = 30_000;
@@ -24,6 +31,9 @@ const CREATE_MARKET_PDA_DISCRIMINATOR = 14;
 const DELEGATE_MARKET_DISCRIMINATOR = 15;
 const COMMIT_MARKET_DISCRIMINATOR = 16;
 const COMMIT_AND_UNDELEGATE_MARKET_DISCRIMINATOR = 17;
+const EPHEMERAL_DEPOSIT_DISCRIMINATOR = 18;
+const EPHEMERAL_WITHDRAW_DISCRIMINATOR = 19;
+const CLAIM_EPHEMERAL_BALANCE_DISCRIMINATOR = 20;
 
 function i64Le(value: bigint): Buffer {
   const data = Buffer.alloc(8);
@@ -35,6 +45,24 @@ function u32Le(value: number): Buffer {
   const data = Buffer.alloc(4);
   data.writeUInt32LE(value);
   return data;
+}
+
+function balanceParams(amountAtoms: bigint, traderIndexHint?: number): Buffer {
+  const amount = Buffer.alloc(8);
+  amount.writeBigUInt64LE(amountAtoms);
+  return traderIndexHint === undefined
+    ? Buffer.concat([amount, Buffer.from([0])])
+    : Buffer.concat([amount, Buffer.from([1]), u32Le(traderIndexHint)]);
+}
+
+export function getEphemeralAtaAddress(
+  owner: PublicKey,
+  mint: PublicKey,
+): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), mint.toBuffer()],
+    EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+  )[0];
 }
 
 export function getCanonicalMarketAddress(
@@ -219,12 +247,177 @@ export function commitMarketInstruction(
 export function commitAndUndelegateMarketInstruction(
   market: PublicKey,
   payer: PublicKey,
+  baseMint: PublicKey,
+  quoteMint: PublicKey,
+  validator: PublicKey,
   programId = PROGRAM_ID,
 ): TransactionInstruction {
-  return magicIntentInstruction(
-    COMMIT_AND_UNDELEGATE_MARKET_DISCRIMINATOR,
+  const baseMarketToken = getAssociatedTokenAddressSync(
+    baseMint,
     market,
-    payer,
-    programId,
+    true,
   );
+  const quoteMarketToken = getAssociatedTokenAddressSync(
+    quoteMint,
+    market,
+    true,
+  );
+  const magicFeeVault = PublicKey.findProgramAddressSync(
+    [Buffer.from('magic-fee-vault'), validator.toBuffer()],
+    MAGICBLOCK_DELEGATION_PROGRAM_ID,
+  )[0];
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: market, isSigner: false, isWritable: true },
+      { pubkey: MAGICBLOCK_CONTEXT_ID, isSigner: false, isWritable: true },
+      { pubkey: MAGICBLOCK_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: baseMarketToken, isSigner: false, isWritable: true },
+      {
+        pubkey: getEphemeralAtaAddress(market, baseMint),
+        isSigner: false,
+        isWritable: false,
+      },
+      { pubkey: quoteMarketToken, isSigner: false, isWritable: true },
+      {
+        pubkey: getEphemeralAtaAddress(market, quoteMint),
+        isSigner: false,
+        isWritable: false,
+      },
+      {
+        pubkey: EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+        isSigner: false,
+        isWritable: false,
+      },
+      { pubkey: magicFeeVault, isSigner: false, isWritable: true },
+    ],
+    data: Buffer.from([COMMIT_AND_UNDELEGATE_MARKET_DISCRIMINATOR]),
+  });
+}
+
+function ephemeralBalanceInstruction({
+  discriminator,
+  market,
+  payer,
+  mint,
+  amountAtoms,
+  traderIndexHint,
+  programId,
+}: {
+  discriminator: number;
+  market: PublicKey;
+  payer: PublicKey;
+  mint: PublicKey;
+  amountAtoms: bigint;
+  traderIndexHint?: number;
+  programId: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: market, isSigner: false, isWritable: true },
+      {
+        pubkey: getAssociatedTokenAddressSync(mint, payer),
+        isSigner: false,
+        isWritable: true,
+      },
+      {
+        pubkey: getAssociatedTokenAddressSync(mint, market, true),
+        isSigner: false,
+        isWritable: true,
+      },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      Buffer.from([discriminator]),
+      balanceParams(amountAtoms, traderIndexHint),
+    ]),
+  });
+}
+
+export function ephemeralDepositInstruction(args: {
+  market: PublicKey;
+  payer: PublicKey;
+  mint: PublicKey;
+  amountAtoms: bigint;
+  traderIndexHint?: number;
+  programId?: PublicKey;
+}): TransactionInstruction {
+  return ephemeralBalanceInstruction({
+    ...args,
+    discriminator: EPHEMERAL_DEPOSIT_DISCRIMINATOR,
+    programId: args.programId ?? PROGRAM_ID,
+  });
+}
+
+export function ephemeralWithdrawInstruction(args: {
+  market: PublicKey;
+  payer: PublicKey;
+  mint: PublicKey;
+  amountAtoms: bigint;
+  traderIndexHint?: number;
+  programId?: PublicKey;
+}): TransactionInstruction {
+  return ephemeralBalanceInstruction({
+    ...args,
+    discriminator: EPHEMERAL_WITHDRAW_DISCRIMINATOR,
+    programId: args.programId ?? PROGRAM_ID,
+  });
+}
+
+export function claimEphemeralBalanceInstruction({
+  market,
+  payer,
+  mint,
+  amountAtoms,
+  traderIndexHint,
+  programId = PROGRAM_ID,
+}: {
+  market: PublicKey;
+  payer: PublicKey;
+  mint: PublicKey;
+  amountAtoms: bigint;
+  traderIndexHint?: number;
+  programId?: PublicKey;
+}): TransactionInstruction {
+  const globalVault = PublicKey.findProgramAddressSync(
+    [mint.toBuffer()],
+    EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+  )[0];
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: market, isSigner: false, isWritable: true },
+      {
+        pubkey: getEphemeralAtaAddress(market, mint),
+        isSigner: false,
+        isWritable: true,
+      },
+      { pubkey: globalVault, isSigner: false, isWritable: false },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      {
+        pubkey: getAssociatedTokenAddressSync(mint, globalVault, true),
+        isSigner: false,
+        isWritable: true,
+      },
+      {
+        pubkey: getAssociatedTokenAddressSync(mint, payer),
+        isSigner: false,
+        isWritable: true,
+      },
+      {
+        pubkey: EPHEMERAL_SPL_TOKEN_PROGRAM_ID,
+        isSigner: false,
+        isWritable: false,
+      },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      Buffer.from([CLAIM_EPHEMERAL_BALANCE_DISCRIMINATOR]),
+      balanceParams(amountAtoms, traderIndexHint),
+    ]),
+  });
 }
