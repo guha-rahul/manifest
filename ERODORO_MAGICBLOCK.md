@@ -65,9 +65,11 @@ and both market eATAs, deposits projected balances, delegates the canonical
 market, matches and cancels orders, rejects exit with a resting order, exits,
 claims on L1, rejects a replayed claim, and checks exact token conservation.
 
-The lockfile pins the Solana 3.x compatibility crates required by
-`ephemeral-rollups-sdk 0.13.0`. Newer MagicBlock SDK releases currently require
-a Solana pubkey version that conflicts with Manifest's exact Solana 2.2.1 pins.
+The integration uses `ephemeral-rollups-sdk 0.17.0` with its
+`backward-compat` feature. Manifest keeps its legacy Solana program API at the
+boundary, while MagicBlock's current Solana 3.x implementation remains inside
+the SDK. Host builds use Rust 1.93.1 and deployable builds use platform-tools
+v1.54.
 
 ## Deployment gate
 

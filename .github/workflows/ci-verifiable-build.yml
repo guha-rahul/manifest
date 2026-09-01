@@ -9,7 +9,7 @@ env:
   MANIFEST_NAME: manifest
   WRAPPER_NAME: wrapper
   UI_WRAPPER_NAME: ui_wrapper
-  RUST_TOOLCHAIN: '1.86.0'
+  RUST_TOOLCHAIN: '1.93.1'
   SOLANA_TOOLCHAIN: '2.2.20'
   SVM_ARCH: 'v2'
   SOLANA_VERIFIABLE_BUILD_IMAGE: 'solanafoundation/solana-verifiable-build@sha256:a1c0d5899ee0ffc81412428760662d9ba4643c2003ec3a92ab6f75a6e2e52a1b'
