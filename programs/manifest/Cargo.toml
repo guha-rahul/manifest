@@ -59,6 +59,7 @@ spl-associated-token-account = { version = "7", features = ["no-entrypoint"] }
 
 [dev-dependencies]
 anyhow = { workspace = true }
+base64 = "0.21"
 solana-program-test = { workspace = true }
 solana-logger = { workspace = true }
 solana-account = { workspace = true }

@@ -9,9 +9,6 @@ use solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, pubke
 
 use super::shared::{expand_market_if_needed, get_mut_dynamic_account};
 
-#[cfg(feature = "ephemeral")]
-use super::ephemeral_market::require_ephemeral_session_inactive;
-
 #[cfg(feature = "certora")]
 use early_panic::early_panic;
 
@@ -25,11 +22,18 @@ pub(crate) fn process_claim_seat(
     let ClaimSeatContext { market, payer, .. } = claim_seat_context;
 
     #[cfg(feature = "ephemeral")]
-    require_ephemeral_session_inactive(&market)?;
+    let session_active = market.get_fixed()?.is_ephemeral_session_active();
 
     process_claim_seat_internal(&market, &payer)?;
 
-    // Leave a free block on the market
+    // A delegated market cannot realloc on the rollup. Canonical markets are
+    // expanded before activation, so live traders may consume that reserved
+    // capacity without forcing the operator to pause the book.
+    #[cfg(feature = "ephemeral")]
+    if !session_active {
+        expand_market_if_needed(&payer, &market)?;
+    }
+    #[cfg(not(feature = "ephemeral"))]
     expand_market_if_needed(&payer, &market)?;
 
     Ok(())

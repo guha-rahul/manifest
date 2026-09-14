@@ -19,8 +19,8 @@ pub const GLOBAL_FREE_LIST_BLOCK_SIZE: usize = GLOBAL_BLOCK_SIZE - FREE_LIST_OVE
 
 pub const NO_EXPIRATION_LAST_VALID_SLOT: u32 = 0;
 
-pub const MARKET_FIXED_DISCRIMINANT: u64 = 4859840929024028656;
-pub const GLOBAL_FIXED_DISCRIMINANT: u64 = 10787423733276977665;
+pub const MARKET_FIXED_DISCRIMINANT: u64 = 8190836779555534132;
+pub const GLOBAL_FIXED_DISCRIMINANT: u64 = 11387109216478328793;
 
 // Amount of gas deposited for every global order. This is done to as an
 // economic disincentive to spam.

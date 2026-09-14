@@ -72,6 +72,69 @@ pub struct TestFixture {
     pub second_keypair: Keypair,
 }
 
+/// The reverse-coalesce snapshots were captured from the stock Manifest program
+/// (`MNFSTqtC…`). This crate declares a different ID, so re-derive every
+/// program-owned field for `manifest::ID` before loading: the market
+/// discriminant, the vault addresses and bumps, and the vault token accounts'
+/// addresses and self-authority. Only these six fixtures are affected, and no
+/// signer check is relaxed.
+fn add_reverse_coalesce_testdata(program: &mut ProgramTest, pks: &[&str]) {
+    use base64::Engine as _;
+    use manifest::state::constants::MARKET_FIXED_DISCRIMINANT;
+
+    let stock_id: Pubkey =
+        Pubkey::from_str("MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms").unwrap();
+    let market_keys: [Pubkey; 2] = [
+        Pubkey::from_str("ENhU8LsaR7vDD2G1CsWcsuSGNrih9Cv5WZEk7q9kPapQ").unwrap(),
+        Pubkey::from_str("8sjV1AqBFvFuADBCQHhotaRq5DFFYSjjg1jMyVWMqXvZ").unwrap(),
+    ];
+    let stock_vault = |market: &Pubkey, mint: &Pubkey| {
+        Pubkey::find_program_address(&[b"vault", market.as_ref(), mint.as_ref()], &stock_id).0
+    };
+
+    for pk in pks {
+        let address: Pubkey = Pubkey::from_str(pk).unwrap();
+        let file: std::fs::File = std::fs::File::open(format!("tests/testdata/{pk}"))
+            .unwrap_or_else(|_| panic!("{pk} should open read only"));
+        let json: serde_json::Value =
+            serde_json::from_reader(file).expect("file should be proper JSON");
+        let value = &json["result"]["value"];
+        let owner: Pubkey = Pubkey::from_str(value["owner"].as_str().unwrap()).unwrap();
+        let mut data: Vec<u8> = base64::engine::general_purpose::STANDARD
+            .decode(value["data"].as_array().unwrap()[0].as_str().unwrap())
+            .expect("testdata account data should decode");
+
+        let (load_at, load_owner): (Pubkey, Pubkey) = if owner == stock_id {
+            // Market account: re-target the fixed header.
+            data[0..8].copy_from_slice(&MARKET_FIXED_DISCRIMINANT.to_le_bytes());
+            let base_mint = Pubkey::new_from_array(data[16..48].try_into().unwrap());
+            let quote_mint = Pubkey::new_from_array(data[48..80].try_into().unwrap());
+            let (base_vault, base_bump) = get_vault_address(&address, &base_mint);
+            let (quote_vault, quote_bump) = get_vault_address(&address, &quote_mint);
+            data[80..112].copy_from_slice(base_vault.as_ref());
+            data[112..144].copy_from_slice(quote_vault.as_ref());
+            data[11] = base_bump;
+            data[12] = quote_bump;
+            (address, manifest::ID)
+        } else {
+            // Vault token account: relocate to this crate's derived vault and
+            // keep it self-authoritative.
+            let mint = Pubkey::new_from_array(data[0..32].try_into().unwrap());
+            let market = market_keys
+                .iter()
+                .find(|market| stock_vault(market, &mint) == address)
+                .unwrap_or_else(|| panic!("{pk} is not a known stock vault"));
+            let (vault, _) = get_vault_address(market, &mint);
+            data[32..64].copy_from_slice(vault.as_ref());
+            (vault, spl_token::id())
+        };
+
+        let mut account: Account = Account::new(u32::MAX as u64, data.len(), &load_owner);
+        account.data = data;
+        program.add_account(load_at, account);
+    }
+}
+
 impl TestFixture {
     pub async fn new() -> TestFixture {
         let mut program: ProgramTest = manifest_program_test();
@@ -83,28 +146,17 @@ impl TestFixture {
         );
 
         // Add testdata for the reverse coalesce test.
-        for pk in [
-            "ENhU8LsaR7vDD2G1CsWcsuSGNrih9Cv5WZEk7q9kPapQ",
-            "AKjfJDv4ywdpCDrj7AURuNkGA3696GTVFgrMwk4TjkKs",
-            "FN9K6rTdWtRDUPmLTN2FnGvLZpHVNRN2MeRghKknSGDs",
-            "8sjV1AqBFvFuADBCQHhotaRq5DFFYSjjg1jMyVWMqXvZ",
-            "CNRQ2Q5YURFcQrATzYeKUWgKUoBDfqzkDrRWf21UXCVo",
-            "FGQoLafigpyVb7mLa6pvsDDpDaEE3JetrzQoAggTo3n7",
-        ] {
-            let filename = format!("tests/testdata/{}", pk);
-            let file: std::fs::File = std::fs::File::open(filename)
-                .unwrap_or_else(|_| panic!("{pk} should open read only"));
-            let json: serde_json::Value =
-                serde_json::from_reader(file).expect("file should be proper JSON");
-            program.add_account_with_base64_data(
-                Pubkey::from_str(pk).unwrap(),
-                u32::MAX as u64,
-                Pubkey::from_str(json["result"]["value"]["owner"].as_str().unwrap()).unwrap(),
-                json["result"]["value"]["data"].as_array().unwrap()[0]
-                    .as_str()
-                    .unwrap(),
-            );
-        }
+        add_reverse_coalesce_testdata(
+            &mut program,
+            &[
+                "ENhU8LsaR7vDD2G1CsWcsuSGNrih9Cv5WZEk7q9kPapQ",
+                "AKjfJDv4ywdpCDrj7AURuNkGA3696GTVFgrMwk4TjkKs",
+                "FN9K6rTdWtRDUPmLTN2FnGvLZpHVNRN2MeRghKknSGDs",
+                "8sjV1AqBFvFuADBCQHhotaRq5DFFYSjjg1jMyVWMqXvZ",
+                "CNRQ2Q5YURFcQrATzYeKUWgKUoBDfqzkDrRWf21UXCVo",
+                "FGQoLafigpyVb7mLa6pvsDDpDaEE3JetrzQoAggTo3n7",
+            ],
+        );
 
         let second_payer: Pubkey = second_keypair.pubkey();
         let usdc_mint: Pubkey =
